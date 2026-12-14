@@ -1,5 +1,8 @@
 import logging
 
+from langsmith import traceable
+from openai.types import Decision
+
 from app.agent.schemas import Intent, IntentClassification, IntentClassificationRequest, IntentScore
 from app.clients.openai_client import get_openai
 from app.config import settings
@@ -8,6 +11,41 @@ from app.prompts import render_prompt
 logger = logging.getLogger(__name__)
 
 
+def _llm_inputs(inputs: dict) -> dict:
+    return {"messages": inputs["messages"][-1:]}
+
+
+def _llm_outputs(decision: Decision) -> dict:
+    usage = decision.usage
+    return {
+        "answers": [a.model_dump() for a in decision.answers],
+        "model": decision.model,
+        "usage_metadata": {
+            "input_tokens": usage.input_tokens,
+            "output_tokens": usage.output_tokens,
+            "total_tokens": usage.total_tokens,
+            "input_token_details": {"cache_read": usage.input_tokens_details.cached_tokens},
+            "output_token_details": {"reasoning": usage.output_tokens_details.reasoning_tokens},
+        },
+    }
+
+
+@traceable(
+    name="decisions_create",
+    run_type="llm",
+    metadata={"ls_provider": "openai", "ls_model_name": settings.intent_model},
+    process_inputs=_llm_inputs,
+    process_outputs=_llm_outputs,
+)
+def _decide(messages: list[dict], questions: list[dict]) -> Decision:
+    return get_openai().decisions.create(model=settings.intent_model, input=messages, questions=questions)
+
+
+@traceable(
+    name="classify_intent",
+    run_type="chain",
+    process_inputs=lambda inputs: inputs["request"].model_dump(exclude={"history"}),
+)
 def classify_intent(request: IntentClassificationRequest) -> IntentClassification:
     messages = [{"role": t.role, "content": t.content} for t in request.history]
     messages.append({"role": "user", "content": request.message})
@@ -19,7 +57,7 @@ def classify_intent(request: IntentClassificationRequest) -> IntentClassificatio
         }
         for intent in Intent
     ]
-    decision = get_openai().decisions.create(model=settings.intent_model, input=messages, questions=questions)
+    decision = _decide(messages, questions)
 
     all_scores = [
         IntentScore(intent=Intent(answer.name), probability=answer.probability)

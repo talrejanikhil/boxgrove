@@ -16,6 +16,7 @@ class Settings(BaseSettings):
     intent_floor: float = 0.3
     max_tool_rounds: int = 6
     history_turns: int = 10
+    app_version: str = "0.1.0"
 
 
 settings = Settings()
