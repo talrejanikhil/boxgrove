@@ -1,4 +1,4 @@
-We just sent one message to Boxgrove: "Where is order 12? Also, I want to return the mug." Use the langsmith-trace skill
+We just sent one message to Boxgrove: "Where is order 12? Also, I want to return the mug." Use the langsmith skill
 to fetch the most recent trace from the Local environment of the boxgrove agent. Set LANGSMITH_PROJECT only for the
 commands this task needs, as we did in Chapter 2, and never write it to a file.
 
